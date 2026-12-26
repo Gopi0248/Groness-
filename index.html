@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="or">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GRONESS Stamp Card</title>
+<style>
+:root{--bg:#eef5ee;--card:#fff;--ink:#14281c;--leaf:#17663a;--sun:#f2b705}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1c14;--card:#19291f;--ink:#e8f2ea;--leaf:#2f8f57}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+main{max-width:26rem;margin:auto;padding:1rem}
+h1{color:var(--leaf);letter-spacing:.04em}
+.box{background:var(--card);border-radius:14px;padding:1rem;margin-bottom:.8rem}
+#stamps{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem}
+#stamps i{aspect-ratio:1;border:2px dashed var(--leaf);border-radius:50%;display:grid;place-items:center;font-style:normal}
+#stamps i.on{background:var(--sun);border-style:solid;color:#14281c}
+button,input{font:inherit;width:100%;box-sizing:border-box;padding:.75rem;border-radius:10px;margin-top:.5rem}
+button{background:var(--leaf);color:#fff;border:0}
+button:disabled{opacity:.5}
+input{border:1px solid var(--leaf);background:var(--card);color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<h1>GRONESS</h1>
+<div id="app" class="box">Load heuchhi…</div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// 1) Firebase console ru nijara config eithare paste karantu
+const config = { apiKey:"", authDomain:"", projectId:"", appId:"" };
+// 2) Malik nka Gmail
+const OWNER = "apana@gmail.com";
+const GOAL = 8;
+
+const app = document.getElementById('app');
+function el(tag, text, parent = app){
+  const e = document.createElement(tag); e.textContent = text; parent.appendChild(e); return e;
+}
+function btn(text, fn, parent){
+  const b = el('button', text, parent);
+  b.onclick = () => fn().catch(err => alert(err.message));
+  return b;
+}
+let stop;
+if(!config.apiKey){ app.textContent = 'Firebase config jodantu.'; }
+else {
+  firebase.initializeApp(config);
+  const auth = firebase.auth(), col = firebase.firestore().collection('customers');
+  auth.onAuthStateChanged(user => {
+    if(stop) stop();
+    app.textContent = '';
+    if(!user){
+      btn('Google re login karantu', () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()));
+    } else if(user.email === OWNER){ owner(col); }
+    else customer(col.doc(user.uid));
+  });
+
+  function customer(ref){
+    stop = ref.onSnapshot(s => {
+      app.textContent = '';
+      const d = s.data();
+      if(!d){
+        const n = el('input',''); n.placeholder = 'Apananka naa';
+        const p = el('input',''); p.placeholder = 'Phone number'; p.type = 'tel';
+        btn('Card khola', async () => {
+          if(!n.value.trim() || !/^\d{10}$/.test(p.value)) return alert('Naa o 10 anka phone number diantu');
+          await ref.set({name:n.value.trim(), phone:p.value, stamps:0, pending:false});
+        });
+        return;
+      }
+      el('p', d.name + ', ' + d.stamps + ' / ' + GOAL + ' stamp');
+      const g = el('div',''); g.id = 'stamps';
+      for(let i=0;i<GOAL;i++){
+        const c = el('i', i<d.stamps ? '✓' : i+1, g); if(i<d.stamps) c.className='on';
+      }
+      if(d.stamps >= GOAL) el('p','🎁 Free reward miliba! Counter re dekhantu.');
+      else btn(d.pending ? 'Malik nka anumati apekhya' : 'Stamp magantu',
+        () => ref.update({pending:true})).disabled = d.pending;
+    }, e => app.textContent = e.message);
+  }
+
+  function owner(col){
+    stop = col.onSnapshot(s => {
+      app.textContent = '';
+      el('p','Customer: ' + s.size);
+      s.docs.sort((a,b) => b.data().pending - a.data().pending).forEach(doc => {
+        const d = doc.data(), box = el('div','');
+        box.className = 'box';
+        el('div', d.name + ' (' + d.phone + '), ' + d.stamps + '/' + GOAL, box);
+        if(d.stamps >= GOAL) btn('Reward delu, nua card', () => doc.ref.update({stamps:0, pending:false}), box);
+        else if(d.pending){
+          btn('Stamp diantu', () => doc.ref.update({stamps:d.stamps+1, pending:false}), box);
+          btn('Mana karantu', () => doc.ref.update({pending:false}), box);
+        }
+      });
+    }, e => app.textContent = e.message);
+  }
+}
+</script>
+</body>
+</html>
